@@ -1,0 +1,95 @@
+--[[  HORROR MANOR GENERATOR  ]]
+--[[  Put in ServerScriptService  ]]
+
+local ts = game:GetService("TweenService")
+local rs = game:GetService("ReplicatedStorage")
+
+------------------------------------------------------------------
+-- 1.  quick helpers
+------------------------------------------------------------------
+local function sound(id,v,looped,par)
+	local s = Instance.new("Sound") s.SoundId = "rbxassetid://"..id s.Volume = v s.Looped = looped s.Parent = par ; return s
+end
+local function decal(part,face,asset)
+	local d = Instance.new("Decal") d.Face = face d.Texture = "rbxassetid://"..asset d.Parent = part
+end
+local function randPointInPart(p)
+	local s = p.Size return p.CFrame * Vector3.new(math.random(-s.X,s.X)/2,math.random(-s.Y,s.Y)/2,math.random(-s.Z,s.Z)/2)
+end
+local function flickerLight(parent,col)
+	local l = Instance.new("PointLight") l.Range = 12 l.Brightness = 0 l.Color = col l.Parent = parent
+	spawn(function()
+		while true do
+			ts:Create(l,TweenInfo.new(math.random()/2),{Brightness = math.random()>0.5 and 0 or 1.2}):Play()
+			task.wait(math.random(3,8)/10)
+		end
+	end)
+end
+local function randomClutter(room)
+	for i=1,math.random(4,8) do
+		local m = Instance.new("Part") m.Size = Vector3.new(.4,.4,.4) m.Material = Enum.Material.Wood m.BrickColor = BrickColor.Random() m.CFrame = randPointInPart(room) * CFrame.Angles(math.random(),math.random(),math.random()) m.Anchored = true m.Parent = room
+	end
+end
+------------------------------------------------------------------
+-- 2.  floor-by-floor blueprint
+------------------------------------------------------------------
+local floorPlans = {
+	-- floor 1 (basement)
+	{h = -12, rooms = {{"Boiler",Vector3.new(0,0,20),Vector3.new(20,8,15)},{"Cellar",Vector3.new(-25,0,20),Vector3.new(15,8,15)},{"Tunnel",Vector3.new(0,0,0),Vector3.new(50,8,8)}}},
+	-- floor 2 (ground)
+	{h = 0, rooms = {{"Foyer",Vector3.new(0,0,0),Vector3.new(18,10,18)},{"Living",Vector3.new(-20,0,0),Vector3.new(16,10,16)},{"Dining",Vector3.new(20,0,0),Vector3.new(16,10,16)},{"Kitchen",Vector3.new(0,0,-20),Vector3.new(16,10,16)}, {"Office1",Vector3.new(-20,0,-20),Vector3.new(12,10,12)}, {"Bath1",Vector3.new(20,0,-20),Vector3.new(8,10,8)}}},
+	-- floor 3 (bedrooms)
+	{h = 12, rooms = {{"Bed1",Vector3.new(-15,0,15),Vector3.new(14,10,14)},{"Bed2",Vector3.new(15,0,15),Vector3.new(14,10,14)},{"Bed3",Vector3.new(-15,0,-15),Vector3.new(14,10,14)},{"Master",Vector3.new(15,0,-15),Vector3.new(16,10,16)},{"Office2",Vector3.new(0,0,0),Vector3.new(12,10,12)}, {"Bath2",Vector3.new(0,0,-18),Vector3.new(8,10,8)}}},
+	-- floor 4 (attic + chapel)
+	{h = 24, rooms = {{"Attic",Vector3.new(0,0,0),Vector3.new(30,8,30)},{"Chapel",Vector3.new(-20,0,0),Vector3.new(12,8,12)}, {"Greenhouse",Vector3.new(20,0,0),Vector3.new(12,8,12)}, {"Nursery",Vector3.new(0,0,-18),Vector3.new(10,8,10)}, {"Bath3",Vector3.new(0,0,18),Vector3.new(8,8,8)}}}
+}
+------------------------------------------------------------------
+-- 3.  build house
+------------------------------------------------------------------
+local house = Instance.new("Model") house.Name = "HorrorManor" house.Parent = workspace
+for _,floor in ipairs(floorPlans) do
+	for _,def in ipairs(floor.rooms) do
+		local name,cent,size = def[1],def[2],def[3]
+		local room = Instance.new("Part") room.Name = name room.Size = size room.CFrame = CFrame.new(cent + Vector3.new(0,floor.h,0)) room.Anchored = true room.Material = Enum.Material.Wood room.BrickColor = BrickColor.new("Really black") room.TopSurface = Enum.SurfaceType.SmoothNoOutlines room.Parent = house
+		-- walls
+		local wall = Instance.new("Part") wall.Size = Vector3.new(size.X,1,2) wall.CFrame = room.CFrame * CFrame.new(0,size.Y/2, size.Z/2-1) wall.Anchored = true wall.Material = Enum.Material.Wood wall.BrickColor = BrickColor.new("Dark stone grey") wall.Parent = house
+		wall:Clone().CFrame = room.CFrame * CFrame.new(0,size.Y/2,-size.Z/2+1) ; wall:Clone().Parent = house
+		wall.Size = Vector3.new(2,size.Y,size.Z)
+		wall:Clone().CFrame = room.CFrame * CFrame.new(size.X/2-1,0,0) ; wall:Clone().Parent = house
+		wall:Clone().CFrame = room.CFrame * CFrame.new(-size.X/2+1,0,0) ; wall:Clone().Parent = house
+		-- ceiling
+		local roof = room:Clone() roof.CFrame = room.CFrame + Vector3.new(0,size.Y,0) roof.Parent = house
+		-- void floor inside
+		room.Transparency = 1 room.CanCollide = false
+		-- mood
+		randomClutter(room)
+		if math.random()<.6 then flickerLight(room,Color3.new(1,.6,.2)) end
+		if math.random()<.4 then decal(room,Enum.NormalId.Top,"13812133") end -- blood pool
+		if math.random()<.3 then sound(138186576,1,false,room):Play() end -- distant scream
+	end
+end
+------------------------------------------------------------------
+-- 4.  spawn the uncle in the boiler room
+------------------------------------------------------------------
+local function spawnUncle()
+	local boiler = house:FindFirstChild("Boiler")
+	if not boiler then boiler = workspace.HorrorManor:FindFirstChild("Boiler") end
+	local rig = game:GetService("InsertService"):LoadAsset(8059283766):GetChildren()[1] rig.Name = "CreepyUncle" rig.Parent = workspace
+	rig:WaitForChild("Head"):WaitForChild("face"):Destroy()
+	for _,p in ipairs(rig:GetDescendants()) do if p:IsA("BasePart") then p.BrickColor = BrickColor.new("Dark stone grey") end end
+	local s = Instance.new("Shirt") s.ShirtTemplate = "" s.Parent = rig
+	local t = Instance.new("Pants") t.PantsTemplate = "" t.Parent = rig
+	rig:SetPrimaryPartCFrame(boiler.CFrame + Vector3.new(0,4,0))
+	-- insert the single-script AI we wrote earlier
+	local ai = script:FindFirstChild("UncleAI") or game:GetService("InsertService"):LoadAsset(13812133) -- placeholder, replace with real AI script
+	if ai then ai.Parent = ServerScriptService end
+end
+spawnUncle()
+
+------------------------------------------------------------------
+-- 5.  extra atmospheric touches
+------------------------------------------------------------------
+game.Lighting.ClockTime = 0
+game.Lighting.FogEnd = 60
+game.Lighting.FogColor = Color3.new(.05,.05,.05)
+sound(1846106594,.4,true,workspace):Play() -- constant wind
